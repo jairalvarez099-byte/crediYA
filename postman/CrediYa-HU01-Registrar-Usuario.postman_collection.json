@@ -1,0 +1,131 @@
+{
+  "info": {
+    "name": "CrediYa - HU-01 Registrar usuario",
+    "description": "Validación de los criterios de aceptación de la HU-01 (microservicio AUTENTICACION). Ejecutar en orden con el Collection Runner.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8081" },
+    { "key": "correo", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0. Health check (servicio arriba)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health" },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Servicio UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+      ] } }]
+    },
+    {
+      "name": "1. Registro válido → 201",
+      "event": [
+        { "listen": "prerequest", "script": { "exec": [
+          "pm.collectionVariables.set('correo', 'prueba.' + Date.now() + '@correo.com');"
+        ] } },
+        { "listen": "test", "script": { "exec": [
+          "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+          "const body = pm.response.json();",
+          "pm.test('Devuelve id generado', () => pm.expect(body.id).to.be.a('number'));",
+          "pm.test('Correo guardado en minúsculas', () => pm.expect(body.correo_electronico).to.eql(pm.collectionVariables.get('correo')));",
+          "pm.test('Nombres sin espacios extra', () => pm.expect(body.nombres).to.eql('Carlos Andrés'));"
+        ] } }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/usuarios",
+        "body": { "mode": "raw", "raw": "{\n  \"nombres\": \"  Carlos Andrés \",\n  \"apellidos\": \"Gómez Ruiz\",\n  \"fecha_nacimiento\": \"1998-03-15\",\n  \"direccion\": \"Carrera 45 # 12-30\",\n  \"telefono\": \"3105551234\",\n  \"correo_electronico\": \"{{correo}}\",\n  \"salario_base\": 2800000\n}" }
+      }
+    },
+    {
+      "name": "2. Correo repetido → 409",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 409 Conflict', () => pm.response.to.have.status(409));",
+        "pm.test('Código CORREO_DUPLICADO', () => pm.expect(pm.response.json().codigo).to.eql('CORREO_DUPLICADO'));"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/usuarios",
+        "body": { "mode": "raw", "raw": "{\n  \"nombres\": \"Otra\",\n  \"apellidos\": \"Persona\",\n  \"correo_electronico\": \"{{correo}}\",\n  \"salario_base\": 1000000\n}" }
+      }
+    },
+    {
+      "name": "3. Campos obligatorios vacíos → 400",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 400', () => pm.response.to.have.status(400));",
+        "pm.test('Reporta los 4 obligatorios', () => pm.expect(pm.response.json().errores).to.have.lengthOf(4));"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/usuarios",
+        "body": { "mode": "raw", "raw": "{\n  \"nombres\": \"\",\n  \"apellidos\": null,\n  \"correo_electronico\": \" \"\n}" }
+      }
+    },
+    {
+      "name": "4. Email con formato inválido → 400",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 400', () => pm.response.to.have.status(400));",
+        "pm.test('Error de formato de email', () => pm.expect(pm.response.json().errores.join()).to.include('formato de email'));"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/usuarios",
+        "body": { "mode": "raw", "raw": "{\n  \"nombres\": \"Luis\",\n  \"apellidos\": \"Rojas\",\n  \"correo_electronico\": \"luis.correo.com\",\n  \"salario_base\": 1500000\n}" }
+      }
+    },
+    {
+      "name": "5. Salario mayor a 15.000.000 → 400",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 400', () => pm.response.to.have.status(400));",
+        "pm.test('Error de rango de salario', () => pm.expect(pm.response.json().errores.join()).to.include('entre 0 y 15000000'));"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/usuarios",
+        "body": { "mode": "raw", "raw": "{\n  \"nombres\": \"Luis\",\n  \"apellidos\": \"Rojas\",\n  \"correo_electronico\": \"luis.rojas@correo.com\",\n  \"salario_base\": 15000001\n}" }
+      }
+    },
+    {
+      "name": "6. Salario negativo → 400",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 400', () => pm.response.to.have.status(400));"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/usuarios",
+        "body": { "mode": "raw", "raw": "{\n  \"nombres\": \"Luis\",\n  \"apellidos\": \"Rojas\",\n  \"correo_electronico\": \"luis.rojas@correo.com\",\n  \"salario_base\": -1\n}" }
+      }
+    },
+    {
+      "name": "7. Salario no numérico → 400",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 400', () => pm.response.to.have.status(400));",
+        "pm.test('Código FORMATO_INVALIDO', () => pm.expect(pm.response.json().codigo).to.eql('FORMATO_INVALIDO'));"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/usuarios",
+        "body": { "mode": "raw", "raw": "{\n  \"nombres\": \"Luis\",\n  \"apellidos\": \"Rojas\",\n  \"correo_electronico\": \"luis.rojas@correo.com\",\n  \"salario_base\": \"mucho\"\n}" }
+      }
+    },
+    {
+      "name": "8. JSON mal formado → 400 controlado",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 400', () => pm.response.to.have.status(400));",
+        "pm.test('Respuesta JSON controlada (sin stacktrace)', () => pm.expect(pm.response.json().codigo).to.eql('FORMATO_INVALIDO'));"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/usuarios",
+        "body": { "mode": "raw", "raw": "{ \"nombres\": " }
+      }
+    }
+  ]
+}

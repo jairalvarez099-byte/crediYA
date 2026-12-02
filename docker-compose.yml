@@ -1,0 +1,20 @@
+services:
+  postgres-autenticacion:
+    image: postgres:16-alpine
+    container_name: crediya-autenticacion-db
+    environment:
+      POSTGRES_DB: crediya_autenticacion
+      POSTGRES_USER: crediya
+      POSTGRES_PASSWORD: crediya123
+    ports:
+      - "5432:5432"
+    volumes:
+      - crediya-autenticacion-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crediya -d crediya_autenticacion"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  crediya-autenticacion-data:
